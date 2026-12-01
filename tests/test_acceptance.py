@@ -57,6 +57,25 @@ class Acceptance(unittest.TestCase):
         self.call('apply', self.root / 'plan.json', '--approve', 'invalid', ok=False)
         self.assertEqual(self.call('config'), config)
 
+    def test_init_approval_is_bound_to_workspace_and_setup_docs(self):
+        choices = {'project': 'Demo', 'location': 'https://example.test/project.git', 'target': 'skill',
+                   'tools': {'codex': {'access': 'checkout'}},
+                   'commands': {'develop': 'edit', 'verify': 'test', 'deliver': 'share'}}
+        claude = self.project / 'CLAUDE.md'
+        claude.write_text('# Existing instructions\n', encoding='utf-8')
+        plan = self.call('plan', self.data(choices))
+        approved = self.data(plan, 'plan.json')
+        other = self.root / 'other'
+        other.mkdir()
+        original, self.project = self.project, other
+        self.call('apply', approved, '--approve', plan['approval'], ok=False)
+        self.project = original
+        claude.write_text('# Changed instructions\n', encoding='utf-8')
+        self.call('apply', approved, '--approve', plan['approval'], ok=False)
+        self.init()
+        self.assertIn('.agent-code-dev.json', claude.read_text(encoding='utf-8'))
+        self.assertIn('.agent-code-dev.json', (self.project / 'AGENTS.md').read_text(encoding='utf-8'))
+
     def git(self, *args, root=None):
         return subprocess.check_output(['git', '-c', 'core.longpaths=true', *args], cwd=root or self.project, text=True).strip()
 
@@ -201,6 +220,15 @@ class Acceptance(unittest.TestCase):
             self.assertEqual(tuple(request[k] for k in ('task', 'version', 'recipient', 'purpose')), (task, commit, 'codex', '继续处理'))
             self.assertEqual(request.get('environment'), 'production-fixture' if options else None)
             self.assertEqual(request.get('action'), 'deploy exact Git SHA' if options else None)
+        self.event('stale', 'assign', 'codex', phase='develop')
+        self.event('stale', 'version', 'codex', commit=commit, artifact='result.md', notes='stale release fixture')
+        offer = self.offer('stale', commit, phase='release')
+        self.start('stale', offer, 'codex')
+        plan = self.call('action-plan', 'stale', offer['id'], 'deploy', '--environment', 'fixture', '--action', 'deploy')
+        self.event('stale', 'finish', 'codex', notes='withdrawn before execution')
+        self.event('stale', 'assign', 'codex', phase='release')
+        self.call('execute', self.data(plan), '--approve', plan['approval'], ok=False)
+        self.assertEqual(len(effect_file.read_text(encoding='utf-8').splitlines()), 3)
 
     def test_original_developer_and_reviewer_receive_rework(self):
         tools = {tool: {'access': 'checkout', 'writes': True} for tool in ('codex', 'kimi', 'zoo', 'openclaw')}
@@ -239,6 +267,7 @@ class Acceptance(unittest.TestCase):
         change = self.event('req', 'version', 'codex', commit=v2, artifact='result.md', notes='changed',
                             supersedes=v1, impact='update develop and acceptance for this task')['event']
         self.assertEqual(change['data']['review_status'], '待复审')
+        self.event('req', 'offer', 'codex', commit=v2, phase='develop', purpose='skip review', next='develop', ok=False)
         followup = self.offer('req', v2, phase='review')
         self.start('req', followup, 'codex')
         self.event('req', 'conclude', 'codex', handoff=followup['id'], outcome='pass', notes='new approval')
@@ -271,6 +300,30 @@ class Acceptance(unittest.TestCase):
         self.event('finish-here', 'finish', 'codex', notes='existing assignment completed')
         self.assertEqual([event['tool'] for event in self.call('task', 'transfer')['events'] if event['kind'] == 'version'],
                          ['codex', 'kimi'])
+
+    def test_read_only_probe_and_retirement_transfer_bind_latest_version(self):
+        self.init()
+        self.change(tools={'kimi': {'access': 'checkout', 'writes': False}}, defaults={'acceptance': 'kimi'})
+        v1 = self.commit()
+        self.event('work', 'assign', 'codex', phase='develop')
+        self.event('work', 'version', 'codex', commit=v1, artifact='result.md', notes='first draft')
+        probe = self.event('work', 'verify-tool', 'kimi', commit=v1, environment='read-only fixture')
+        self.event('work', 'acknowledge-tool', 'codex', **probe['evidence'])
+        self.assertEqual(self.call('tools-status')['kimi']['status'], '已验证')
+        old = self.offer('work', v1, phase='develop', route='transfer', to='kimi')
+        self.event('work', 'read', 'kimi', handoff=old['id'], environment='fixture')
+        v2 = self.commit(content='second draft')
+        self.event('work', 'version', 'codex', commit=v2, artifact='result.md', notes='latest draft')
+        self.event('work', 'start', 'kimi', handoff=old['id'], session='new', ok=False)
+        offer = self.offer('work', v2, phase='develop', route='transfer', to='kimi')
+        self.event('work', 'read', 'kimi', handoff=offer['id'], environment='fixture')
+        decisions = {'tasks': {'work': offer['id']}, 'defaults': {'requirements': None, 'develop': 'kimi'}}
+        plan = self.call('retire-plan', 'codex', self.data(decisions))
+        self.call('apply', self.data(plan), '--approve', plan['approval'])
+        self.assertEqual(self.call('config')['retired_work']['codex']['work'], offer['id'])
+        self.event('work', 'finish', 'codex', notes='attempt to finish transferred work', ok=False)
+        self.event('work', 'start', 'kimi', handoff=offer['id'], session='new')
+        self.assertEqual(self.call('task', 'work')['assignment']['tool'], 'kimi')
 
     def test_repeat_apply_updates_only_requested_release_configuration(self):
         first = self.init(target='web')

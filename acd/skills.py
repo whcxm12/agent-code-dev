@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import uuid4
 
-from .common import Error, atomic_write, digest, identifier, pretty, project_path, read_json, require, run
+from .common import Error, atomic_write, cache_root, digest, identifier, pretty, project_path, read_json, require, run
 from .workflow import enabled, require_text
 
 
@@ -14,11 +14,6 @@ def source_identity(source):
     if match:
         return 'github.com/' + match[1].lower()
     return source.rstrip('/')
-
-
-def cache_root():
-    default = Path(os.getenv('LOCALAPPDATA') or os.getenv('XDG_CACHE_HOME') or Path.home() / '.cache') / 'agent-code-dev'
-    return Path(os.getenv('AGENT_CODE_DEV_CACHE') or default).resolve()
 
 
 def valid_checkout(path, source, commit):
@@ -37,20 +32,20 @@ def checkout(root, shared, library=None):
     source, commit = shared['source'], shared['commit']
     cache = cache_root() / 'skills' / digest(source_identity(source))
     destination = cache / commit
-    candidates = [library or os.environ.get('AGENT_CODE_DEV_LIBRARY'), root.parent / 'mattpocock-code-skill']
-    for candidate in candidates:
-        if candidate and valid_checkout(Path(candidate).resolve(), source, commit):
-            return Path(candidate).resolve(), 'existing-checkout'
     if valid_checkout(destination, source, commit):
         return destination, 'reused'
+    candidates = [library or os.environ.get('AGENT_CODE_DEV_LIBRARY'), root.parent / 'mattpocock-code-skill']
+    local_checkout = next((Path(candidate).resolve() for candidate in candidates if candidate and
+                           valid_checkout(Path(candidate).resolve(), source, commit)), None)
     try:
         require(not destination.exists(), f'缓存未通过校验。先将该缓存移到备份位置：{destination}')
         cache.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(prefix='fetch-', dir=cache) as parent:
             temp = Path(parent) / 'repository'
-            if Path(source).is_absolute() and Path(source).is_dir():
+            if local_checkout or (Path(source).is_absolute() and Path(source).is_dir()):
                 run(['git', 'clone', '--quiet', '--template=', '--local', '--no-hardlinks', '--no-checkout',
-                     '--', source, str(temp)])
+                     '--', str(local_checkout or source), str(temp)])
+                run(['git', 'remote', 'set-url', 'origin', source], temp)
             else:
                 temp.mkdir()
                 object_format = ['--object-format=sha256'] if len(commit) == 64 else []
@@ -65,7 +60,7 @@ def checkout(root, shared, library=None):
                 if valid_checkout(destination, source, commit):
                     return destination, 'reused'
                 raise
-        return destination, 'fetched'
+        return destination, 'existing-checkout' if local_checkout else 'fetched'
     except (Error, OSError) as exc:
         raise Error(str(exc), status='待验证', source=source, commit=commit,
                     recovery='在当前执行端恢复对来源的网络、Git 凭据和缓存目录权限后重试原命令，继续使用此提交。',
@@ -106,10 +101,13 @@ def resolve(root, config, actor, name, resource=None, library=None, parallel='un
                                        config['tools'][tool].get('enabled', True)],
                 'next': '选择具备并行子代理的工具，沿用任务交接。候选工具的能力以实际运行结果为准。'}
     if resource is not None:
-        path = project_path(path.parent, resource)
-        tracked_blob(checkout_path, shared['commit'], path)
+        relative = Path(resource)
+        path = (path.parent / relative).resolve()
+        require(not relative.is_absolute() and path.is_relative_to(checkout_path), '资源须为共享仓库内的相对路径')
         result['resource_file'] = str(path)
-    return {**result, 'content': path.read_text(encoding='utf-8-sig')}
+    tracked = tracked_blob(checkout_path, shared['commit'], path)
+    content = run(['git', 'show', f'{shared["commit"]}:{tracked}'], checkout_path, strip=False)
+    return {**result, 'content': content.removeprefix('\ufeff')}
 
 
 def evidence(root, config, actor, name, data):

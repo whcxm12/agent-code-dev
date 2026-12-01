@@ -63,7 +63,7 @@ def project_path(root, value):
     return path
 
 
-def run(argv, cwd=None, stdin=None):
+def run(argv, cwd=None, stdin=None, *, strip=True):
     if argv[0] == 'git' and os.name == 'nt':
         argv = ['git', '-c', 'core.longpaths=true', *argv[1:]]
     try:
@@ -74,7 +74,12 @@ def run(argv, cwd=None, stdin=None):
         raise Error(f'无法完成 {argv[0]} 操作：{exc.__class__.__name__}') from exc
     if result.returncode:
         raise Error(f'{argv[0]} 操作失败', exit_code=result.returncode, diagnostic=result.stderr.strip())
-    return result.stdout.strip()
+    return result.stdout.strip() if strip else result.stdout
+
+
+def cache_root():
+    default = Path(os.getenv('LOCALAPPDATA') or os.getenv('XDG_CACHE_HOME') or Path.home() / '.cache') / 'agent-code-dev'
+    return Path(os.getenv('AGENT_CODE_DEV_CACHE') or default).resolve()
 
 
 def sha(value):

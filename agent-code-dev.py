@@ -101,8 +101,8 @@ def main():
         return workflow.record(root, config, ledger, args.task, args.kind, args.tool, read_json(args.input))
     if args.command == 'handoff':
         return workflow.handoff(config, ledger, args.task, args.handoff)
-    events = ledger.read(args.task)
-    return {'writeback': ledger.location(args.task), 'assignment': workflow.assignment(events), 'events': events}
+    history = ledger.history(args.task)
+    return {'writeback': ledger.location(args.task), 'assignment': workflow.assignment(history['events']), **history}
 
 
 if __name__ == '__main__':

@@ -1,6 +1,6 @@
 # 首版开发自测
 
-规格基线为 [Issue #1 v1.1](https://github.com/whcxm12/agent-code-dev/issues/1) 和 [Issue #3 v1.1](https://github.com/whcxm12/agent-code-dev/issues/3)。自动化证据位于 [`tests/test_acceptance.py`](../tests/test_acceptance.py)，从交付 SHA 检出后运行 `python -m unittest discover -s tests -v`。Windows 上 Python 3.14.0rc3、Git 2.23.0.windows.1、gh 2.106.0 的开发自测共 10 项通过。Git 传输场景在 Windows 沙箱外执行。
+规格基线为 [Issue #1 v1.1](https://github.com/whcxm12/agent-code-dev/issues/1) 和 [Issue #3 v1.1](https://github.com/whcxm12/agent-code-dev/issues/3)。自动化证据位于 [`tests/test_acceptance.py`](../tests/test_acceptance.py)，从交付 SHA 检出后运行 `python -m unittest discover -s tests -v`。Windows 上 Python 3.14.0rc3、Git 2.23.0.windows.1、gh 2.106.0 的开发自测共 12 项通过。Git 传输场景在 Windows 沙箱外执行。
 
 ## Issue #1 的八个场景
 
@@ -12,7 +12,7 @@
 | 4 | 自动派发与生产发布 | `test_approval_scope_and_replay` 用测试适配器验证普通派发、人工接手后的发布、直接派发发布三个模式。三次各自执行前适配器调用增量为 0，一次批准后各增 1，重放不再调用。直接部署断言任务、版本、工具、目的、环境和动作。 | 真实工具派发、可审计的测试部署和仅人工入口。 |
 | 5 | 同一工具跨环节 | `test_requirement_change_and_both_review_sessions` 同工具按原会话和新会话接手两个版本，各自有独立审核结论。 | 真实工具的同会话与新会话切换。 |
 | 6 | 需求变更与验收返工 | 上述测试保留 V1 审核结论并标记 V2 待复审及影响。`test_original_developer_and_reviewer_receive_rework` 记录 Codex V1、Zoo 的失败项和复现条件。改默认后仍退 Codex，Zoo 对 V2 复验，两个版本的结论并存。 | 真实开发和验收工具实际收到退回及复验任务。 |
-| 7 | 开发中增减工具 | `test_add_transfer_retire_and_keep_other_work` 检查新增工具的读取及写回、待验证不阻塞、两个在办任务只转一个、后续默认采用新工具、停用时保留在办处置与历史作者。 | 真实工具增减、按目标的写回验证和会话交接。 |
+| 7 | 开发中增减工具 | `test_add_transfer_retire_and_keep_other_work` 检查读写、新默认、两个在办任务只转一个、停用和历史作者。`test_read_only_probe_and_retirement_transfer_bind_latest_version` 验证只读回报、过期版本拒绝、持久化停用决定和最新版本转交。 | 真实工具增减、按目标的写回验证和会话交接。 |
 | 8 | 重复运行 | `test_repeat_apply_updates_only_requested_release_configuration` 只新增发布工具并更新发布默认。记录配置差异，开发、验收分工和已有任务逐项相等。 | 已有项目在真实工具中的配置交互。 |
 
 ## Issue #3 的四个场景

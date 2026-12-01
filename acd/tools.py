@@ -7,8 +7,9 @@ def status(config, ledger):
     records = ledger.all()
     result = {}
     for name, profile in config['tools'].items():
-        proofs = [event for events in records.values() for event in matching(events, 'verify-tool', tool_configuration=profile)
-                  if event['tool'] == name]
+        proofs = [event for events in records.values() for event in events
+                  if event['kind'] in ('verify-tool', 'acknowledge-tool') and
+                  event['data']['tool_configuration'] == profile and event['data']['observed_tool'] == name]
         previous = sorted(proofs, key=lambda event: event['time'])
         state = '停用' if not profile.get('enabled', True) else '已验证' if previous else '已配置，待验证'
         result[name] = {'status': state, 'last_verification': previous[-1] if previous else None}
@@ -33,9 +34,12 @@ def retire_plan(root, config, ledger, actor, decisions):
         events = ledger.read(task)
         offer = one(events, choice, 'offer')
         require(offer['tool'] == actor and offer['data']['route'] == 'transfer' and offer['data']['to'] != actor and
+                offer['data']['from_assignment'] == assignment(events) and
+                offer['data']['commit'] == matching(events, 'version')[-1]['data']['commit'] and
                 matching(events, 'read', handoff=choice), '转交须先由接手工具读取最新成果')
     proposed = {**config, 'tools': {**config['tools'], actor: {**config['tools'][actor], 'enabled': False}},
-                'defaults': {**config['defaults'], **decisions['defaults']}}
+                'defaults': {**config['defaults'], **decisions['defaults']},
+                'retired_work': {**config.get('retired_work', {}), actor: decisions['tasks']}}
     validated(root, proposed)
     plan = {'kind': 'retire', 'affected': affected, 'decisions': decisions,
             'before': digest(config), 'configuration': proposed}

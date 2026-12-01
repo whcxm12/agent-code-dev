@@ -86,6 +86,12 @@ def discover(root):
             'source_defaults': {'source': SOURCE, 'commit': COMMIT, 'directories': DIRECTORIES}}
 
 
+def setup_snapshot(root):
+    paths = ('AGENTS.md', 'CLAUDE.md', 'docs/agents/issue-tracker.md', 'docs/agents/triage-labels.md', 'docs/agents/domain.md')
+    return digest({path: (root / path).read_text(encoding='utf-8-sig') if (root / path).is_file() else None
+                   for path in paths})
+
+
 def validated(root, config):
     for field in ('project', 'location', 'finish'):
         require(isinstance(config.get(field), str) and config[field].strip(), f'缺少 {field}')
@@ -161,7 +167,8 @@ def preview(root, changes):
         for field, value in found['conventions'].items():
             require(proposed[field] == value, f'配置与已有 {field} 文档冲突，先协调该文档中的约定')
     validated(root, proposed)
-    plan = {'before': digest(old), 'configuration': proposed,
+    plan = {'project_root': str(root), 'before': digest(old), 'setup_before': setup_snapshot(root) if old is None else None,
+            'configuration': proposed,
             'diff': list(difflib.unified_diff(pretty(old).splitlines(), pretty(proposed).splitlines(),
                                              fromfile='saved', tofile='proposed', lineterm='')),
             'pending_tool_verification': [name for name, tool in proposed['tools'].items()
@@ -192,7 +199,12 @@ def write_setup(root, config):
     for path, body in files.items():
         if not path.exists():
             atomic_write(path, body)
-    instructions = root / ('CLAUDE.md' if (root / 'CLAUDE.md').is_file() else 'AGENTS.md')
+    write_pointer(root / 'AGENTS.md')
+    if (root / 'CLAUDE.md').is_file():
+        write_pointer(root / 'CLAUDE.md')
+
+
+def write_pointer(instructions):
     before = instructions.read_text(encoding='utf-8-sig') if instructions.exists() else ''
     if CONFIG not in before:
         pointer = ('## 项目共享 Skill\n\n'
@@ -206,11 +218,13 @@ def write_setup(root, config):
 
 def apply(root, plan, token):
     approve(plan, token)
+    require(plan['project_root'] == str(root), '批准方案对应另一个项目目录')
     with lock(root / '.agent-code-dev.config-lock'):
         old = load(root) if (root / CONFIG).is_file() else None
         require(plan['before'] == digest(old), '配置已变化，请重新生成方案')
         config = validated(root, plan['configuration'])
         if old is None:
+            require(plan['setup_before'] == setup_snapshot(root), '初始化依据已变化，请核对后重新生成方案')
             write_setup(root, config)
         atomic_write(root / CONFIG, pretty(config) + '\n')
     return {'configuration': config, 'approval_applied': 1}

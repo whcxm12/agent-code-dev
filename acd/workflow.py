@@ -18,7 +18,7 @@ def assignment(events):
     active = None
     for event in events:
         if event['kind'] in ('assign', 'start'):
-            active = {'tool': event['tool'], 'phase': event['data']['phase']}
+            active = {'tool': event['tool'], 'phase': event['data']['phase'], 'event': event['id']}
         if event['kind'] == 'finish':
             active = None
     return active
@@ -56,6 +56,8 @@ def validate_offer(config, events, actor, data):
     version = version_for(events, data['commit'])
     require_text(data, 'phase', 'purpose', 'next')
     require(data['phase'] in config['workflow'], '交接环节不在项目流程内')
+    if version['data'].get('supersedes') and data['phase'] != 'review':
+        require(matching(events, 'conclude', commit=data['commit'], phase='review', outcome='pass'), '变更后的需求版本须先复审通过')
     route = data.get('route', 'normal')
     require(route in ('normal', 'transfer', 'return', 'retest'), '未知交接类型')
     active = assignment(events)
@@ -88,6 +90,12 @@ def validate_offer(config, events, actor, data):
 def validate(root, config, ledger, task, events, kind, actor, data):
     require(actor in config['tools'], '工具未配置')
     active = assignment(events)
+    retirement = config.get('retired_work', {}).get(active['tool'], {}).get(task) if active else None
+    if retirement and retirement != 'finish':
+        if kind in ('version', 'offer', 'finish', 'conclude') and active['tool'] == actor:
+            raise Error(f'停用方案已选定立即转交，请由接手工具继续交接 {retirement}')
+        if kind == 'start':
+            require(data['handoff'] == retirement, '按已批准的停用转交方案接手')
     if kind == 'assign':
         require(active is None, '在办任务使用转交，保留原分配')
         phase = data['phase']
@@ -115,6 +123,8 @@ def validate(root, config, ledger, task, events, kind, actor, data):
     elif kind in ('read', 'start', 'conclude'):
         offer = one(events, data['handoff'], 'offer')['data']
         require(actor == offer['to'], '由指定接手工具执行')
+        if kind in ('read', 'start') and offer['route'] == 'transfer':
+            require(matching(events, 'version')[-1]['data']['commit'] == offer['commit'], '在办版本已更新，请按最新成果转交')
         if kind == 'read':
             enabled(config, actor)
             require_text(data, 'environment')
@@ -129,7 +139,8 @@ def validate(root, config, ledger, task, events, kind, actor, data):
             if data['session'] == 'automatic':
                 require(matching(events, 'effect', handoff=data['handoff']), '等待本次自动派发放行')
         if kind == 'conclude':
-            require(active == {'phase': offer['phase'], 'tool': actor} and matching(events, 'start', handoff=data['handoff']),
+            starts = matching(events, 'start', handoff=data['handoff'])
+            require(active and starts and active['event'] == starts[-1]['id'],
                     '先从指定版本开始审核或验收')
             require(offer['phase'] in ('review', 'acceptance') and data['outcome'] in ('pass', 'fail'), '记录需求审核或验收结论')
             result_for(events, data['handoff'])
@@ -149,8 +160,18 @@ def validate(root, config, ledger, task, events, kind, actor, data):
             permission = github_permission(ledger.repo, root, task)
             require(permission['issue'], '执行端无法读取目标 Issue')
             data['github'] = permission
-        data.update(writeback=ledger.location(task), wrote=config['tools'][actor].get('writes', False),
+        data.update(writeback=ledger.location(task), wrote=config['tools'][actor].get('writes', False), observed_tool=actor,
                     tool_configuration=config['tools'][actor])
+    elif kind == 'acknowledge-tool':
+        enabled(config, actor)
+        require(config['tools'][actor].get('writes'), '由项目写回工具记录只读工具的回报')
+        reader = data['observed_tool']
+        enabled(config, reader)
+        require(not config['tools'][reader].get('writes') and data.get('wrote') is False and
+                data.get('tool_configuration') == config['tools'][reader] and data.get('writeback') == ledger.location(task),
+                '提交只读工具针对当前任务和配置生成的完整回报')
+        require_text(data, 'environment')
+        version_for(events, data['commit'])
     elif kind == 'finish':
         require(active and active['tool'] == actor, '由在办工具记录环节结束')
         require_text(data, 'notes')

@@ -30,7 +30,7 @@
 
 ## 任务与交接
 
-GitHub 用已有 Issue 的数字编号。Markdown 用任务名或任务相对路径，如 `feature/issues/01`。该 Markdown 文件保留原文和协作记录，或由 GitHub Issue 评论承担同一职责。多个执行端应同步分支／Markdown 后再向同一任务追加记录，按环节顺序交接写入。出现冲突时先在原记录协调再继续。
+GitHub 用已有 Issue 的数字编号。Markdown 用任务名或任务相对路径，如 `feature/issues/01`。该 Markdown 文件保留原文和协作记录，或由 GitHub Issue 评论承担同一职责。GitHub 写回账户须在相关仓库具有 Owner、Member 或 Collaborator 关联。多个执行端应同步分支／Markdown 后再向同一任务追加记录，按环节顺序交接写入。`task` 会显示并发竞争时保留的 `conflicts`，在原任务核对最新记录和冲突回执后决定是否重试。
 
 查看 `acd task <任务>`。以下操作统一用 `acd record <任务> <类型> --tool <实际工具ID> <输入.json>`。
 
@@ -44,8 +44,9 @@ GitHub 用已有 Issue 的数字编号。Markdown 用任务名或任务相对路
 | `conclude` | `handoff`、`outcome`（`pass` 或 `fail`）、`notes`，验收失败加 `failed_items` 与 `reproduction`，复验加 `retested` | 写回绑定该版本的独立结论 |
 | `finish` | `notes` | 结束当前分配 |
 | `verify-tool` | `commit`、实际执行端 `environment` | 核对版本、记录位置及实际写回能力 |
+| `acknowledge-tool` | 只读工具 `verify-tool` 回执中的完整 `evidence` | 由项目写回工具代为记录只读验证，保留执行来源和记录者 |
 
-运行 `acd handoff <任务> <交接ID>` 得到可以直接转发的提示词。如果结果是“待同步”，先共享原任务及提交，让接手端做读取核对。Markdown 通过 Git 同步任务文件。负责读取的工具要在自己所在的工作目录验证提交和成果，回报 `read` 写回位置；负责写回的工具要做一次实际 `verify-tool`，并核对确实能读取本次回执。只承担读取的工具向项目负责人回报其读取证据。`acd tools-status` 展示记录了写回证据的工具及待验证工具。
+运行 `acd handoff <任务> <交接ID>` 得到可以直接转发的提示词。如果结果是“待同步”，先共享原任务及提交，让接手端做读取核对。Markdown 通过 Git 同步任务文件。负责读取的工具要在自己所在的工作目录验证提交和成果，回报 `read` 写回位置；负责写回的工具要做一次实际 `verify-tool`，并核对确实能读取本次回执。只承担读取的工具向项目负责人回报其读取证据，由有写回权限的工具执行 `acknowledge-tool`。`acd tools-status` 展示已记录的验证结果，以及未有回执的待验证工具。
 
 需要立即转交时，在同一任务 `offer` 里设置 `route: "transfer"`、`to` 和最新提交，继续当前环节，由接手工具 `read` 和 `start`。仅改变默认分工时，已有分配继续执行。
 
@@ -59,7 +60,7 @@ GitHub 用已有 Issue 的数字编号。Markdown 用任务名或任务相对路
 
 自动执行需要项目先批准工具的 `adapters`，适配器模式为 `dispatch`、`deploy` 或 `dispatch-deploy`。例如 `{"dispatch":{"argv":["python","scripts/dispatch.py"],"executor":"project-worker"}}`。脚本接收 JSON stdin，在 stdout 返回可核对的回执。`dispatch` 只做请求目的下的接手，`deploy` 只在已有接手后部署，`dispatch-deploy` 一次适配器调用执行本次派发及部署。适配器应绑定传入的版本、环境、动作和幂等键，并在目标系统拒绝重复执行。
 
-预览 `acd action-plan <任务> <交接ID> <模式>`；生产模式同时提供 `--environment` 和 `--action`。向用户展示 `request` 及执行端，取得一次明确批准后，在配置指定的唯一执行端设置 `AGENT_CODE_DEV_EXECUTOR`，运行 `acd execute action.json --approve <approval>`。同一个执行端使用同一缓存，保留 `effects/` 回执。程序在调用前将执行占位写入任务。超时或结果未知时查目标端及回执，按实际状态记录处理，避免自动重复。接手工具没有自动入口时会返回人工指引。
+预览 `acd action-plan <任务> <交接ID> <模式>`，生产模式同时提供 `--environment` 和 `--action`。向用户展示 `request` 及执行端，取得一次明确批准后，在配置指定的唯一执行端设置 `AGENT_CODE_DEV_EXECUTOR`，运行 `acd execute action.json --approve <approval>`。同一个执行端使用同一缓存，保留 `effects/` 回执。程序在调用前将执行登记写入任务。若登记写入失败，恢复登记后可用同一批准继续。若已开始调用但超时或结果未知，查目标端及回执，按实际状态记录处理，避免自动重复。接手工具没有自动入口时会返回人工指引。
 
 ## 共享 Skill
 
