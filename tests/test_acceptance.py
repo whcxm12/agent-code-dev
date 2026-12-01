@@ -51,6 +51,7 @@ class Acceptance(unittest.TestCase):
 
     def test_one_approval_and_markdown_reuse(self):
         config = self.init()
+        self.assertEqual(config['entry'], 'https://github.com/whcxm12/agent-code-dev/blob/v1.0.0/SKILL.md')
         self.assertEqual(config['tracker'], {'type': 'markdown', 'path': '.scratch'})
         self.assertEqual(config['defaults']['acceptance'], 'codex')
         self.assertEqual(config['shared']['directories'], ['skills/engineering', 'skills/productivity'])

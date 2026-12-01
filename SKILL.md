@@ -5,7 +5,7 @@ description: 初始化或调整开发项目的多工具协作，按确切版本�
 
 # agent-code-dev
 
-确定当前打开的目标项目。用本 Skill 同目录的 `agent-code-dev.py` 执行 `python <入口> --project <本执行端的项目目录> <命令>`。Linux 上可用 `python3`。如果工具只收到此文档的网络链接，让工具在自己的环境获取该交付仓库的指定版本后运行入口。
+确定当前打开的目标项目。用本 Skill 同目录的 `agent-code-dev.py` 执行 `python <入口> --project <本执行端的项目目录> <命令>`。Linux 上可用 `python3`。如果只收到网络链接，在目标项目之外检出链接所指版本的完整仓库，再运行入口。项目已经配置时，从 `.agent-code-dev.json` 的 `entry` 定位项目使用的版本。
 
 ## 初始化与调整
 

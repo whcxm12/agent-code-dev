@@ -7,6 +7,7 @@ from .common import Error, atomic_write, digest, identifier, lock, pretty, proje
 
 
 CONFIG = '.agent-code-dev.json'
+ENTRY = 'https://github.com/whcxm12/agent-code-dev/blob/v1.0.0/SKILL.md'
 SOURCE = 'https://github.com/whcxm12/mattpocockr-s-skill.git'
 COMMIT = '255351f0a1d3a3a1b6fcf87200c1110f5e8c5777'
 DIRECTORIES = ['skills/engineering', 'skills/productivity']
@@ -157,7 +158,7 @@ def preview(root, changes):
         tools = changes.get('tools', {})
         only_tool = next(iter(tools)) if len(tools) == 1 else None
         proposed = {'schema': 1, 'initialization_approvals': 1, 'prerequisites': [], 'clarifications': [],
-                    'entry': 'https://github.com/whcxm12/agent-code-dev/blob/codex/v0.1-acceptance/SKILL.md',
+                    'entry': ENTRY,
                     'workflow': workflow, 'finish': finish,
                     'tracker': {'type': 'markdown', 'path': '.scratch'}, 'labels': dict(zip(LABELS, LABELS)),
                     'domain': {'glossary': 'GLOSSARY.md', 'adr': 'docs/adr'},
