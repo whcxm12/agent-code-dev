@@ -1,28 +1,36 @@
-# 首版独立验收接手指引
+# 独立验收接手指引
 
-项目 `whcxm12/agent-code-dev`。验收分支 `codex/v0.1-acceptance`。收到指引时使用附带的完整提交 SHA，验收报告中回填实际检出的 SHA。需求基线是 [Issue #1 v1.1](https://github.com/whcxm12/agent-code-dev/issues/1) 和 [Issue #3 v1.1](https://github.com/whcxm12/agent-code-dev/issues/3)。
+## 交接前核对
+
+交接者提供可访问的仓库地址、候选分支或标签、完整 Git SHA、规格版本、需复验的场景和结论写回位置。验收者在自己的执行端核对可访问性，提前标出可用的新会话、已安装或已注册的 Skill、缓存状态、云端仓库权限，以及可写的测试任务。缺哪个运行端，就在对应场景记录缺口和下次验证时机，继续执行其余场景。
+
+如果验证 GitHub 写回，先对测试 Issue 运行 `github-check`，再在实际执行端执行 `verify-tool`，保留可回读的回执。人工写验收评论也可作证，记录为人工评论的证据。发布适配器使用隔离测试目标。
 
 ## 启动
 
 ```sh
-git clone --branch codex/v0.1-acceptance https://github.com/whcxm12/agent-code-dev.git
+git clone --branch <候选分支或标签> https://github.com/whcxm12/agent-code-dev.git
 cd agent-code-dev
 git checkout --detach <交付的完整提交SHA>
 git rev-parse HEAD
 python -m unittest discover -s tests -v
 ```
 
-当前执行端若使用 `python3`，把命令中的 `python` 替换为 `python3`。在另一可写目录建立验收项目。把该项目的目录传给 `--project`，将首版仓库留作为工具入口。打开 [`SKILL.md`](../SKILL.md) 和[命令参考](usage.md)。用 [12 项自测记录](acceptance.md) 对照可观察通过条件。
+当前执行端若使用 `python3`，把命令中的 `python` 替换为 `python3`。确认 `git rev-parse HEAD` 与交接 SHA 一致后，再在另一可写目录建立验收项目并传给 `--project`。按收到的规格对照可观察通过条件。首版基线为 [Issue #1 v1.1](https://github.com/whcxm12/agent-code-dev/issues/1) 和 [Issue #3 v1.1](https://github.com/whcxm12/agent-code-dev/issues/3)，已有[自测证据](acceptance.md)。
 
 ## 可直接发给验收工具
 
-> 请在自己的运行环境检出 `whcxm12/agent-code-dev` 的验收分支，以这条消息附带的完整 Git SHA 为准。读 `SKILL.md`、`docs/handoff.md` 和 `docs/acceptance.md`，独立验收 #1 v1.1 的八个场景及 #3 v1.1 的四个场景。先检查确切提交和证据，再在隔离测试项目中运行实际工具。对各工具说明起始环境是否预装或注册，记录到首次真实调用为止的安装、注册次数及共享缓存事件。初始化分别记录澄清数、首次批准数和后续工具重复询问、确认次数。发布走测试适配器和测试目标。每项填写结论、运行端、提交和证据。把 #1 的结论写回 Issue #1，把 #3 的结论写回 Issue #3。未在真实工具或云端运行的项目标为“待验证”。本轮工作到独立验收结论。
+> 请在自己的运行环境检出 `whcxm12/agent-code-dev`。使用附带的分支或标签获取仓库，按完整 Git SHA 开始验收。读 `SKILL.md` 和 `docs/handoff.md`，先核对可用运行端，然后复验指定的规格场景。按[敏感信息规则](sensitive-information.md)加入「敏感信息脱敏检查」必验项。每项填写结论、运行端、版本和证据，按授权写回指定位置。缺少真实工具或云端的部分记为「待验证」，并注明缺什么。本轮工作到独立验收结论。
 
-## 真实工具复验顺序
+## 首版真实工具复验
 
 1. 在 Codex、Kimi、Zoo、OpenClaw 各选一个未预装、未注册上游 Skill 的环境。可沿用已保存项目配置，用新会话说“用本项目的 `grill-with-docs`”。核对它实际执行的 `grill-with-docs`、`grilling`、`domain-modeling` 和所读模板。随后检查 `code-review` 能力与可接手工具。
 2. 在空缓存的 OpenClaw 上获取配置固定提交。用能访问同一缓存的第二工具观察复用。用独立空缓存模拟获取失败，恢复后核对原提交。为两个项目确认不同的版本选择，在本机和云端回报每个项目实际用到的 SHA。
 3. 四入口各初始化一个空项目，至少完成一次单工具流程。保留完整交互，核对初始应用次数。后续工具只读保存的任务记录、标签和领域文档设置，记录是否重复询问或确认。GitHub 用可写的测试 Issue 做实际回执。另建 Markdown 项目确认本机装有 `gh` 时仍沿用 Markdown。
 4. 从本机提交需求但先不共享成果，让云端仅凭指引回报待同步。共享后用原指引核对成果、未决事项和写回。对发布、复验及在办任务转交使用一个隔离的测试目标，逐项记录实际派发、发布和回执次数。
 
-本次仍需独立验证的边界集中在四个干净工具会话、真实云端及实际 GitHub 写回。开发自测未使用生产部署环境。
+## 结果与发布决定
+
+每条场景记录包含 `场景、待验收提交、运行端及会话、证据类型、结论、证据链接、待补项`。证据类型可以是自动化夹具、真实工具读取、真实工具实际工作或写回。记录到哪一步，就给到哪一步的结论。共用缓存的获取、复用次数单列。验收会话计数与命令行计数分开，首次批准、补充信息的澄清和后续重复确认分别计数。
+
+如果用户批准带待验证项发布，在发布记录列出已覆盖的能力、未覆盖的运行端和启用前要做的补验。对受影响的工具，在项目首次采用时补齐对应证据。正式标签建立后，从独立目录公开检出，核对标签所指提交、新项目保存的入口和实际发布 URL。

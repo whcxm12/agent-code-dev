@@ -2,12 +2,13 @@ import difflib
 import json
 import re
 import shutil
+from pathlib import Path
 
 from .common import Error, atomic_write, digest, identifier, lock, pretty, project_path, read_json, run, sha, require
 
 
 CONFIG = '.agent-code-dev.json'
-ENTRY = 'https://github.com/whcxm12/agent-code-dev/blob/v1.0.0/SKILL.md'
+ENTRY = 'https://github.com/whcxm12/agent-code-dev/blob/v1.1.0/SKILL.md'
 SOURCE = 'https://github.com/whcxm12/mattpocockr-s-skill.git'
 COMMIT = '255351f0a1d3a3a1b6fcf87200c1110f5e8c5777'
 DIRECTORIES = ['skills/engineering', 'skills/productivity']
@@ -183,6 +184,8 @@ def approve(plan, token):
 
 
 def write_setup(root, config):
+    policy_path = Path(__file__).resolve().parents[1] / 'docs' / 'sensitive-information.md'
+    sensitive_information = policy_path.read_text(encoding='utf-8').strip()
     docs = root / 'docs' / 'agents'
     tracker = config['tracker']
     if tracker['type'] == 'github':
@@ -200,13 +203,14 @@ def write_setup(root, config):
     for path, body in files.items():
         if not path.exists():
             atomic_write(path, body)
-    write_pointer(root / 'AGENTS.md')
+    write_instructions(root / 'AGENTS.md', sensitive_information)
     if (root / 'CLAUDE.md').is_file():
-        write_pointer(root / 'CLAUDE.md')
+        write_instructions(root / 'CLAUDE.md', sensitive_information)
 
 
-def write_pointer(instructions):
+def write_instructions(instructions, sensitive_information):
     before = instructions.read_text(encoding='utf-8-sig') if instructions.exists() else ''
+    sections = []
     if CONFIG not in before:
         pointer = ('## 项目共享 Skill\n\n'
                    f'用户说“用本项目的某个 Skill”或请你接手时，读取 `{CONFIG}` 和其中 `entry` 指向的 Skill。'
@@ -214,7 +218,13 @@ def write_pointer(instructions):
         if '## Agent skills' not in before:
             pointer += ('\n## Agent skills\n\n- 任务记录见 `docs/agents/issue-tracker.md`。\n'
                         '- 分类标签见 `docs/agents/triage-labels.md`。\n- 领域文档见 `docs/agents/domain.md`。\n')
-        atomic_write(instructions, (before.rstrip() + '\n\n' if before else '') + pointer)
+        sections.append(pointer.rstrip())
+    if sensitive_information not in before:
+        sections.append(sensitive_information)
+    if sections:
+        if before.strip():
+            sections.insert(0, before.rstrip())
+        atomic_write(instructions, '\n\n'.join(sections) + '\n')
 
 
 def apply(root, plan, token):

@@ -69,7 +69,8 @@ def run(argv, cwd=None, stdin=None, *, strip=True):
     try:
         result = subprocess.run(argv, cwd=cwd, input=stdin, capture_output=True,
                                 encoding='utf-8', errors='replace', timeout=120,
-                                env={**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GH_PROMPT_DISABLED': '1'})
+                                env={**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GCM_INTERACTIVE': 'Never',
+                                     'GH_PROMPT_DISABLED': '1'})
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise Error(f'无法完成 {argv[0]} 操作：{exc.__class__.__name__}') from exc
     if result.returncode:

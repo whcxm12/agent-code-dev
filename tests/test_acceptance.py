@@ -51,7 +51,7 @@ class Acceptance(unittest.TestCase):
 
     def test_one_approval_and_markdown_reuse(self):
         config = self.init()
-        self.assertEqual(config['entry'], 'https://github.com/whcxm12/agent-code-dev/blob/v1.0.0/SKILL.md')
+        self.assertEqual(config['entry'], 'https://github.com/whcxm12/agent-code-dev/blob/v1.1.0/SKILL.md')
         self.assertEqual(config['tracker'], {'type': 'markdown', 'path': '.scratch'})
         self.assertEqual(config['defaults']['acceptance'], 'codex')
         self.assertEqual(config['shared']['directories'], ['skills/engineering', 'skills/productivity'])
@@ -71,11 +71,18 @@ class Acceptance(unittest.TestCase):
         original, self.project = self.project, other
         self.call('apply', approved, '--approve', plan['approval'], ok=False)
         self.project = original
-        claude.write_text('# Changed instructions\n', encoding='utf-8')
+        existing = '# Changed instructions\n\nSee `.agent-code-dev.json`.\n'
+        claude.write_text(existing, encoding='utf-8')
         self.call('apply', approved, '--approve', plan['approval'], ok=False)
         self.init()
-        self.assertIn('.agent-code-dev.json', claude.read_text(encoding='utf-8'))
-        self.assertIn('.agent-code-dev.json', (self.project / 'AGENTS.md').read_text(encoding='utf-8'))
+        policy = (CLI.parent / 'docs' / 'sensitive-information.md').read_text(encoding='utf-8').strip()
+        claude_instructions = claude.read_text(encoding='utf-8')
+        self.assertTrue(claude_instructions.startswith(existing))
+        self.assertEqual(claude_instructions.count('.agent-code-dev.json'), 1)
+        self.assertIn(policy, claude_instructions)
+        agents_instructions = (self.project / 'AGENTS.md').read_text(encoding='utf-8')
+        self.assertIn('.agent-code-dev.json', agents_instructions)
+        self.assertIn(policy, agents_instructions)
 
     def git(self, *args, root=None):
         return subprocess.check_output(['git', '-c', 'core.longpaths=true', *args], cwd=root or self.project, text=True).strip()
@@ -101,7 +108,9 @@ class Acceptance(unittest.TestCase):
         self.assertEqual(self.call('handoff', 'one', offer)['status'], '待同步')
         self.event('one', 'start', 'codex', handoff=offer, session='same', ok=False)
         self.event('one', 'read', 'codex', handoff=offer, environment='验收工作目录')
-        self.assertEqual(self.call('handoff', 'one', offer)['status'], '待交接')
+        handoff = self.call('handoff', 'one', offer)
+        self.assertEqual(handoff['status'], '待交接')
+        self.assertIn('敏感信息脱敏检查', handoff['prompt'])
         self.event('one', 'start', 'codex', handoff=offer, session='same')
         self.event('one', 'conclude', 'codex', handoff=offer, outcome='pass', notes='验收通过')
         self.assertEqual(self.call('task', 'one')['events'][-1]['data']['commit'], version)

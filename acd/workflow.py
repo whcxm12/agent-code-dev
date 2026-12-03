@@ -208,6 +208,9 @@ def handoff(config, ledger, task, offer_id):
               f"目的：{offer['purpose']}。下一步：{offer['next']}。结论写回 {location}。")
     if not readable:
         prompt += ' 本次先验证读取与回报，成果可读后再启动下一环节。'
+    if offer['phase'] == 'acceptance':
+        prompt += (' 验收清单须包含项目 `AGENTS.md` 规定的「敏感信息脱敏检查」。'
+                   '对指定提交独立复查并写回结论。该项未通过或未验证时，验收不得记为通过。')
     if offer['phase'] == 'release':
         prompt += ' 本次人工转交仅授权接手与准备，待用户明确放行该版本、生产环境和发布动作后执行。'
     return {'status': status, 'writeback': location, 'handoff': offer_id, 'details': offer, 'prompt': prompt}
